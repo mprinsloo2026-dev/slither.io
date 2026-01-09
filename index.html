@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Slither.io - Sentient Edition V12 (Ultra Suite)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #020202;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            user-select: none;
+            touch-action: none;
+        }
+        #game-container { position: relative; width: 100vw; height: 100vh; }
+        canvas { display: block; image-rendering: auto; }
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        .hud-element { position: absolute; pointer-events: auto; color: white; text-shadow: 0 2px 10px rgba(0,0,0,0.8); }
+        
+        #menu {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(5, 5, 5, 0.95); padding: 3rem; border-radius: 2.5rem;
+            border: 1px solid rgba(0, 255, 200, 0.1); text-align: center; z-index: 100;
+            pointer-events: auto; width: 90%; max-width: 440px; backdrop-filter: blur(40px);
+            box-shadow: 0 0 100px rgba(0, 255, 150, 0.05);
+        }
+
+        #minimap { bottom: 20px; right: 20px; width: 180px; height: 180px; background: rgba(0, 0, 0, 0.85); border: 2px solid rgba(255, 255, 255, 0.05); border-radius: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        #leaderboard { top: 20px; right: 20px; background: rgba(0, 0, 0, 0.75); padding: 20px; border-radius: 20px; font-size: 0.85rem; backdrop-filter: blur(20px); width: 230px; border: 1px solid rgba(255,255,255,0.05); }
+        #score-box { bottom: 25px; left: 25px; font-size: 1.2rem; font-weight: 900; background: rgba(0, 0, 0, 0.8); padding: 12px 35px; border-radius: 50px; border: 1px solid rgba(0, 255, 200, 0.2); box-shadow: 0 0 20px rgba(0, 255, 200, 0.1); }
+
+        #joystick-container { position: absolute; bottom: 60px; left: 60px; width: 140px; height: 140px; background: rgba(255,255,255,0.03); border: 2px solid rgba(255,255,255,0.1); border-radius: 50%; display: none; pointer-events: auto; }
+        #joystick-knob { position: absolute; top: 50%; left: 50%; width: 60px; height: 60px; background: white; border-radius: 50%; transform: translate(-50%, -50%); opacity: 0.2; }
+        
+        .mobile-btn { position: absolute; width: 80px; height: 80px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 50%; display: none; justify-content: center; align-items: center; pointer-events: auto; color: white; font-weight: 900; font-size: 0.8rem; transition: all 0.1s; }
+        #boost-btn { bottom: 60px; right: 60px; background: rgba(34, 197, 94, 0.2); }
+        #eject-btn { bottom: 160px; right: 60px; background: rgba(239, 68, 68, 0.2); }
+        
+        #auto-toggle { top: 20px; left: 20px; background: rgba(0,0,0,0.9); padding: 15px 25px; border-radius: 22px; cursor: pointer; border: 1px solid rgba(0, 255, 200, 0.2); transition: all 0.3s; backdrop-filter: blur(10px); }
+        #auto-timer { font-size: 11px; color: #00ffcc; margin-top: 5px; font-family: 'JetBrains Mono', monospace; }
+        
+        #kill-feed { position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+        .kill-msg { background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.1); color: white; padding: 6px 18px; border-radius: 20px; font-size: 11px; font-weight: 900; text-transform: uppercase; animation: slideFadeUp 2.5s forwards; }
+        @keyframes slideFadeUp { 0% { opacity: 0; transform: translateY(20px) scale(0.9); } 15% { opacity: 1; transform: translateY(0) scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(-40px); } }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="ui-layer">
+        <!-- Neural Link UI -->
+        <div id="auto-toggle" class="hud-element hidden flex items-center gap-4">
+            <div id="auto-status-dot" class="w-4 h-4 rounded-full bg-red-600"></div>
+            <div class="flex flex-col">
+                <span class="text-[11px] uppercase font-black tracking-widest text-white leading-none">NEURAL LINK: <span id="auto-label">SLEEP</span></span>
+                <span id="auto-timer">V12 TACTICAL AI</span>
+            </div>
+        </div>
+
+        <!-- Start Menu -->
+        <div id="menu">
+            <h1 id="menu-title" class="text-7xl font-black mb-1 italic text-white tracking-tighter">slither<span class="text-cyan-400">.</span>v12</h1>
+            <p class="text-white/30 text-[10px] font-black tracking-[0.5em] uppercase mb-8">Part 0.0 - 12.0 Tactical Build</p>
+            
+            <div class="mb-8 flex justify-center text-gray-400 gap-5">
+                <div class="bg-white/5 px-6 py-4 rounded-3xl text-xs border border-white/5">SKILL <span id="saved-skill" class="text-cyan-400 font-black ml-2 text-sm">100</span></div>
+                <div class="bg-white/5 px-6 py-4 rounded-3xl text-xs border border-white/5">BEST <span id="saved-record" class="text-white font-black ml-2 text-sm">0</span></div>
+            </div>
+
+            <input type="text" id="nickname" placeholder="ENTER CODENAME" class="w-full p-6 mb-6 rounded-3xl bg-white/5 text-white border border-white/10 text-center focus:outline-none focus:border-cyan-500 transition-all font-bold placeholder:text-white/20" maxlength="15">
+            <button id="startBtn" class="w-full bg-cyan-500 text-black font-black py-6 rounded-full text-2xl uppercase tracking-widest hover:bg-cyan-400 hover:scale-[1.02] transition-all active:scale-95 shadow-2xl shadow-cyan-500/30">Connect to Arena</button>
+            
+            <div class="mt-10 text-gray-600 text-[10px] font-black space-y-3 uppercase tracking-[0.2em]">
+                <p>ADVANCED TACTICAL AI • MOTION BLUR FX • SPIRAL TRAPPING</p>
+            </div>
+        </div>
+
+        <!-- Leaderboard -->
+        <div id="leaderboard" class="hud-element hidden">
+            <div class="font-black text-cyan-400/50 mb-4 text-[10px] uppercase tracking-[0.3em] border-b border-white/5 pb-3">Dominance Protocol</div>
+            <div id="leaderboard-list" class="space-y-3"></div>
+        </div>
+
+        <!-- Minimap -->
+        <canvas id="minimap" class="hud-element hidden"></canvas>
+        
+        <!-- Kill Feed -->
+        <div id="kill-feed"></div>
+
+        <!-- Score Box -->
+        <div id="score-box" class="hud-element hidden">
+            <span class="text-white/30 text-[11px] font-black uppercase tracking-widest mr-3">Mass</span><span id="current-score" class="text-cyan-400">0</span>
+        </div>
+
+        <!-- Mobile Controls -->
+        <div id="joystick-container"><div id="joystick-knob"></div></div>
+        <div id="boost-btn" class="mobile-btn">BOOST</div>
+        <div id="eject-btn" class="mobile-btn">EJECT</div>
+    </div>
+</div>
+
+<script>
+/**
+ * SLITHER.IO SENTIENT EDITION - V12.0
+ * FULL INTEGRATION PARTS 0.0 - 12.0
+ */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const minimapCanvas = document.getElementById('minimap');
+const mctx = minimapCanvas.getContext('2d');
+
+// --- Configuration ---
+const WORLD_SIZE = 8500;
+const GRID_SPACING = 250;
+const MAX_ENEMY_COUNT = 65; 
+const GROWTH_MODIFIER = 0.15; 
+const MASS_TO_LENGTH_RATIO = 2.8;
+const AUTO_LIMIT_MS = 5 * 60 * 1000;
+const AUTO_COOLDOWN_MS = 20 * 60 * 1000;
+
+// Part 11/12: AI Tiers with Tactical Overrides
+const AI_TIERS = {
+    NOVICE: { reaction: 0.05, vision: 450, prediction: 0, boostChance: 0.001, tactic: 'random' },
+    SKILLED: { reaction: 0.09, vision: 650, prediction: 0.4, boostChance: 0.006, tactic: 'scavenge' },
+    ELITE: { reaction: 0.14, vision: 1000, prediction: 0.8, boostChance: 0.015, tactic: 'aggro' },
+    GODLIKE: { reaction: 0.22, vision: 1600, prediction: 1.2, boostChance: 0.03, tactic: 'spiral' }
+};
+
+// --- State ---
+let width, height;
+let lastTime = performance.now();
+let isPlaying = false;
+let isMobile = false;
+let isAutoPilot = false;
+let camera = { x: WORLD_SIZE/2, y: WORLD_SIZE/2, zoom: 0.7 };
+let deathParticles = []; // Part 12: Particle FX
+
+let stats = {
+    skill: parseInt(localStorage.getItem('slither_skill_v12')) || 100,
+    record: parseInt(localStorage.getItem('slither_record_v12')) || 0,
+    autoRemaining: parseInt(localStorage.getItem('slither_auto_remaining_v12')) ?? AUTO_LIMIT_MS,
+    autoCooldownEnd: parseInt(localStorage.getItem('slither_auto_cooldown_end_v12')) || 0
+};
+
+let player = {
+    x: 0, y: 0, angle: 0, velocity: 0, baseVelocity: 3.8, boostVelocity: 9.0,
+    isBoosting: false, radius: 14, score: 30, color: '#00ffee', skinColor: '#0088aa',
+    segments: [], nickname: 'Player'
+};
+
+let foods = [];
+let enemies = [];
+const mouse = { x: 0, y: 0 };
+const COLORS = [
+    { main: '#ff3e3e', alt: '#851a1a', glow: 'rgba(255, 62, 62, 0.4)' },
+    { main: '#3eff3e', alt: '#1a851a', glow: 'rgba(62, 255, 62, 0.4)' },
+    { main: '#3e3eff', alt: '#1a1a85', glow: 'rgba(62, 62, 255, 0.4)' },
+    { main: '#ffff3e', alt: '#85851a', glow: 'rgba(255, 255, 62, 0.4)' },
+    { main: '#ff3eff', alt: '#851a85', glow: 'rgba(255, 62, 255, 0.4)' },
+    { main: '#ff9c3e', alt: '#854d1a', glow: 'rgba(255, 156, 62, 0.4)' },
+    { main: '#00ffdd', alt: '#008573', glow: 'rgba(0, 255, 221, 0.4)' },
+    { main: '#ff0055', alt: '#7a0029', glow: 'rgba(255, 0, 85, 0.4)' }
+];
+
+let joystick = { active: false, startX: 0, startY: 0 };
+
+// --- Init & Event Binding ---
+function init() {
+    isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    updateMenuStats();
+    resize();
+    
+    window.addEventListener('resize', resize);
+    window.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+    
+    // Core Controls
+    window.addEventListener('mousedown', () => { if(isPlaying && !isMobile) player.isBoosting = true; });
+    window.addEventListener('mouseup', () => { if(!isMobile) player.isBoosting = false; });
+    
+    window.addEventListener('keydown', (e) => { 
+        if(e.code === 'Space' && isPlaying) player.isBoosting = true;
+        if(e.code === 'KeyW' && isPlaying && player.score > 25) ejectMass(player);
+        if(e.code === 'KeyA' && isPlaying) toggleAutoPilot();
+    });
+    window.addEventListener('keyup', (e) => { if(e.code === 'Space') player.isBoosting = false; });
+
+    if(isMobile) setupMobileControls();
+
+    document.getElementById('auto-toggle').onclick = toggleAutoPilot;
+    document.getElementById('startBtn').onclick = startGame;
+
+    // Initial world population
+    for(let i=0; i < 2200; i++) foods.push(spawnFood());
+    requestAnimationFrame(gameLoop);
+}
+
+function setupMobileControls() {
+    document.getElementById('joystick-container').style.display = 'block';
+    document.getElementById('boost-btn').style.display = 'flex';
+    document.getElementById('eject-btn').style.display = 'flex';
+    
+    const joy = document.getElementById('joystick-container');
+    joy.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const rect = joy.getBoundingClientRect();
+        joystick.active = true;
+        joystick.startX = rect.left + rect.width/2;
+        joystick.startY = rect.top + rect.height/2;
+    });
+    joy.addEventListener('touchmove', (e) => {
+        if(!joystick.active) return;
+        const dx = e.touches[0].clientX - joystick.startX, dy = e.touches[0].clientY - joystick.startY;
+        const angle = Math.atan2(dy, dx);
+        const dist = Math.min(60, Math.hypot(dx, dy));
+        document.getElementById('joystick-knob').style.transform = `translate(calc(-50% + ${Math.cos(angle)*dist}px), calc(-50% + ${Math.sin(angle)*dist}px))`;
+        if (!isAutoPilot) player.angle = angle;
+    });
+    joy.addEventListener('touchend', () => {
+        joystick.active = false;
+        document.getElementById('joystick-knob').style.transform = `translate(-50%, -50%)`;
+    });
+
+    document.getElementById('boost-btn').addEventListener('touchstart', (e) => { e.preventDefault(); player.isBoosting = true; });
+    document.getElementById('boost-btn').addEventListener('touchend', () => { player.isBoosting = false; });
+    document.getElementById('eject-btn').addEventListener('touchstart', (e) => { e.preventDefault(); if(player.score > 25) ejectMass(player); });
+}
+
+// --- Game Functions ---
+
+function spawnFood(x, y, size) {
+    const col = COLORS[Math.floor(Math.random() * COLORS.length)];
+    return { 
+        x: x || Math.random() * WORLD_SIZE, 
+        y: y || Math.random() * WORLD_SIZE, 
+        size: size || Math.random() * 5 + 3, 
+        color: col.main,
+        pulse: Math.random() * 6.28
+    };
+}
+
+function ejectMass(snake) {
+    snake.score -= 3;
+    const dist = snake.radius * 4;
+    foods.push(spawnFood(snake.x + Math.cos(snake.angle) * dist, snake.y + Math.sin(snake.angle) * dist, 10));
+}
+
+function spawnEnemy() {
+    const names = ["X-OR", "CYBER", "VORTEX", "KRONE", "ZER0", "TITAN", "NEO", "REAPER", "PULSE", "OMEGA", "KRAKEN", "SPECTER", "RAZOR", "GHOST", "APEX"];
+    const rand = Math.random();
+    let tierName = "NOVICE";
+    if (rand > 0.94) tierName = "GODLIKE";
+    else if (rand > 0.75) tierName = "ELITE";
+    else if (rand > 0.45) tierName = "SKILLED";
+
+    const tier = AI_TIERS[tierName];
+    const startX = Math.random() * WORLD_SIZE, startY = Math.random() * WORLD_SIZE;
+    const colSet = COLORS[Math.floor(Math.random() * COLORS.length)];
+    const startScore = tierName === "GODLIKE" ? 250 : (tierName === "ELITE" ? 120 : 40);
+    
+    return {
+        id: Math.random(), x: startX, y: startY, angle: Math.random() * 6.28,
+        baseVelocity: 3.8 + (tier.reaction * 6), boostVelocity: 9.0 + (tier.reaction * 10),
+        isBoosting: false, radius: 14, segments: Array(Math.floor(startScore * MASS_TO_LENGTH_RATIO)).fill({x: startX, y: startY}),
+        color: colSet.main, skinColor: colSet.alt, glow: colSet.glow, nickname: names[Math.floor(Math.random() * names.length)],
+        score: startScore, targetAngle: Math.random() * 6.28, tierName: tierName, tier: tier,
+        thinkTimer: 0, inertia: 1 - tier.reaction
+    };
+}
+
+function startGame() {
+    const nick = document.getElementById('nickname').value.trim();
+    player.nickname = nick || 'STRAY';
+    player.score = 30; 
+    player.x = Math.random() * (WORLD_SIZE - 2000) + 1000; 
+    player.y = Math.random() * (WORLD_SIZE - 2000) + 1000;
+    player.segments = Array(Math.floor(player.score * MASS_TO_LENGTH_RATIO)).fill({x: player.x, y: player.y});
+    
+    enemies = []; for(let i=0; i < MAX_ENEMY_COUNT; i++) enemies.push(spawnEnemy());
+
+    document.getElementById('menu').classList.add('hidden');
+    document.getElementById('leaderboard').classList.remove('hidden');
+    document.getElementById('minimap').classList.remove('hidden');
+    document.getElementById('score-box').classList.remove('hidden');
+    document.getElementById('auto-toggle').classList.remove('hidden');
+    isPlaying = true;
+    updateAutoUI();
+}
+
+/**
+ * AI CORE V12 - TACTICAL MANIFOLDS
+ */
+function updateAI(snake) {
+    snake.thinkTimer--;
+    if (snake.thinkTimer > 0) return;
+    
+    snake.thinkTimer = Math.max(1, 8 - Math.floor(snake.tier.reaction * 50));
+
+    const others = [player, ...enemies].filter(s => s !== snake);
+    const vision = snake.tier.vision + (snake.score * 0.4);
+    let nearestThreat = null;
+    let minDist = vision;
+
+    // Survival Margin
+    const margin = 800;
+    if (snake.x < margin || snake.x > WORLD_SIZE - margin || snake.y < margin || snake.y > WORLD_SIZE - margin) {
+        snake.targetAngle = Math.atan2(WORLD_SIZE/2 - snake.y, WORLD_SIZE/2 - snake.x);
+        snake.isBoosting = true;
+        applyTurning(snake);
+        return;
+    }
+
+    // Environmental Scanning
+    for (let s of others) {
+        const dx = s.x - snake.x, dy = s.y - snake.y;
+        const d = Math.hypot(dx, dy);
+        if (d < minDist) { minDist = d; nearestThreat = s; }
+    }
+
+    // Tactical Decision Tree (Part 12)
+    if (nearestThreat && minDist < vision) {
+        let tX = nearestThreat.x, tY = nearestThreat.y;
+        
+        // Interception
+        if (snake.tier.prediction > 0) {
+            const lead = (minDist / snake.baseVelocity) * snake.tier.prediction;
+            tX += Math.cos(nearestThreat.angle) * nearestThreat.velocity * lead;
+            tY += Math.sin(nearestThreat.angle) * nearestThreat.velocity * lead;
+        }
+
+        const angleTo = Math.atan2(tY - snake.y, tX - snake.x);
+
+        // Spiral Trap Tactic
+        if (snake.tier.tactic === 'spiral' && snake.score > nearestThreat.score * 1.5 && minDist < 300) {
+            snake.targetAngle = angleTo + (Math.PI/2 * 0.8); // Side-winding circle
+            snake.isBoosting = true;
+        } 
+        else if (nearestThreat.score > snake.score * 1.3 || (minDist < 180 && snake.tierName !== "GODLIKE")) {
+            snake.targetAngle = angleTo + Math.PI + (Math.random()-0.5)*0.5;
+            snake.isBoosting = minDist < 400;
+        } else {
+            snake.targetAngle = angleTo;
+            snake.isBoosting = Math.random() < snake.tier.boostChance * 6;
+        }
+    } else {
+        // Scavenge
+        snake.isBoosting = false;
+        let bestF = null, fMin = 1000;
+        foods.forEach(f => {
+            const d = Math.hypot(snake.x - f.x, snake.y - f.y);
+            if (d < fMin) { fMin = d; bestF = f; }
+        });
+
+        if (bestF) snake.targetAngle = Math.atan2(bestF.y - snake.y, bestF.x - snake.x);
+        else if (Math.random() > 0.98) snake.targetAngle += (Math.random()-0.5) * 3;
+    }
+
+    applyTurning(snake);
+}
+
+function applyTurning(snake) {
+    const turnLimit = snake.tier.reaction + 0.08;
+    const inertiaAdjust = Math.max(0.01, turnLimit - (snake.score * 0.00005)); // Heavy snakes turn slower
+    let diff = snake.targetAngle - snake.angle;
+    while(diff < -Math.PI) diff += Math.PI * 2;
+    while(diff > Math.PI) diff -= Math.PI * 2;
+    snake.angle += diff * inertiaAdjust;
+}
+
+function update(dt) {
+    if (!isPlaying) {
+        if (Date.now() > stats.autoCooldownEnd && stats.autoRemaining < AUTO_LIMIT_MS) {
+            stats.autoRemaining = Math.min(AUTO_LIMIT_MS, stats.autoRemaining + dt * 0.4);
+        }
+        return;
+    }
+
+    // Particles (Part 12)
+    for(let i=deathParticles.length-1; i>=0; i--) {
+        const p = deathParticles[i];
+        p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+        if(p.life <= 0) deathParticles.splice(i, 1);
+    }
+
+    // Player Update
+    if (isAutoPilot) {
+        stats.autoRemaining -= dt;
+        if (stats.autoRemaining <= 0) {
+            stats.autoRemaining = 0;
+            stats.autoCooldownEnd = Date.now() + AUTO_COOLDOWN_MS;
+            isAutoPilot = false;
+            showHUDMessage("NEURAL LINK DROPPED");
+        }
+        const aiOverride = { ...player, tier: AI_TIERS.GODLIKE, tierName: "GODLIKE", targetAngle: player.angle };
+        updateAI(aiOverride);
+        player.angle = aiOverride.angle;
+        player.isBoosting = aiOverride.isBoosting;
+    } else if (!isMobile) {
+        player.angle = Math.atan2(mouse.y - height/2, mouse.x - width/2);
+    }
+
+    player.velocity = (player.isBoosting && player.score > 20) ? player.boostVelocity : player.baseVelocity;
+    if (player.isBoosting && player.score > 20) player.score -= 0.22;
+
+    player.x += Math.cos(player.angle) * player.velocity;
+    player.y += Math.sin(player.angle) * player.velocity;
+    player.segments.unshift({ x: player.x, y: player.y });
+    if (player.segments.length > player.score * MASS_TO_LENGTH_RATIO) player.segments.pop();
+    player.radius = 15 + (player.score * 0.045);
+
+    // Camera
+    camera.x += (player.x - camera.x) * 0.12;
+    camera.y += (player.y - camera.y) * 0.12;
+    const tZoom = Math.max(0.2, 0.82 - (player.score * 0.00018));
+    camera.zoom += (tZoom - camera.zoom) * 0.03;
+
+    // AI Ensemble
+    enemies.forEach(e => {
+        updateAI(e);
+        const vel = (e.isBoosting && e.score > 20) ? e.boostVelocity : e.baseVelocity;
+        if (e.isBoosting && e.score > 20) e.score -= 0.12;
+        e.velocity = vel;
+        e.x += Math.cos(e.angle) * vel;
+        e.y += Math.sin(e.angle) * vel;
+        e.segments.unshift({x: e.x, y: e.y});
+        if (e.segments.length > e.score * MASS_TO_LENGTH_RATIO) e.segments.pop();
+        e.radius = 15 + (e.score * 0.045);
+    });
+
+    const allSnakes = [player, ...enemies];
+    
+    // Food Mechanics
+    for (let i = foods.length - 1; i >= 0; i--) {
+        const f = foods[i];
+        f.pulse += 0.1;
+        for (let s of allSnakes) {
+            if (Math.hypot(s.x - f.x, s.y - f.y) < s.radius + 18) {
+                s.score += (f.size * GROWTH_MODIFIER);
+                foods[i] = spawnFood();
+                break;
+            }
+        }
+    }
+
+    // Collision Resolution
+    for (let s1 of allSnakes) {
+        for (let s2 of allSnakes) {
+            if (s1 === s2) continue;
+            const distHead = Math.hypot(s1.x - s2.x, s1.y - s2.y);
+            
+            if (distHead < (s1.radius + s2.radius) * 0.75) {
+                kill(s1.score > s2.score ? s2 : s1, s1.score > s2.score ? s1 : s2);
+                continue;
+            }
+
+            // Body collision (optimized)
+            const checkDist = (s2.segments.length * 15 + 1200);
+            if (distHead < checkDist) {
+                const step = s2.score > 500 ? 12 : 6;
+                for (let i = 12; i < s2.segments.length; i += step) {
+                    const seg = s2.segments[i];
+                    if (Math.hypot(s1.x - seg.x, s1.y - seg.y) < s1.radius + s2.radius * 0.8) {
+                        kill(s1, s2);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    document.getElementById('current-score').innerText = Math.floor(player.score * 10);
+    updateLeaderboard();
+    if (isAutoPilot) updateAutoUI();
+}
+
+function kill(victim, killer) {
+    showHUDMessage(`${killer.nickname} DEVASTATED ${victim.nickname}`);
+    
+    // Death Pulse Particles
+    for(let i=0; i<30; i++) {
+        deathParticles.push({
+            x: victim.x, y: victim.y,
+            vx: (Math.random()-0.5)*15, vy: (Math.random()-0.5)*15,
+            color: victim.color, life: 1
+        });
+    }
+
+    if (victim === player) {
+        const final = Math.floor(player.score * 10);
+        if (final > stats.record) {
+            stats.record = final;
+            localStorage.setItem('slither_record_v12', stats.record);
+        }
+        stats.skill = Math.max(50, stats.skill - 8);
+        localStorage.setItem('slither_skill_v12', stats.skill);
+
+        isPlaying = false;
+        isAutoPilot = false;
+        document.getElementById('menu-title').innerText = "SYSTEM FAILURE";
+        document.getElementById('menu').classList.remove('hidden');
+        updateMenuStats();
+    } else {
+        killer.score += victim.score * 0.15;
+        const skip = Math.max(2, Math.floor(victim.segments.length / 25));
+        for(let i=0; i < victim.segments.length; i += skip) {
+            foods.push(spawnFood(victim.segments[i].x + (Math.random()-0.5)*60, victim.segments[i].y + (Math.random()-0.5)*60, 8));
+        }
+        const idx = enemies.indexOf(victim);
+        if (idx > -1) enemies[idx] = spawnEnemy();
+    }
+}
+
+function updateLeaderboard() {
+    const list = [{n: player.nickname, s: player.score}, ...enemies.map(e => ({n: e.nickname, s: e.score}))]
+                .sort((a,b) => b.s - a.s).slice(0, 10);
+    document.getElementById('leaderboard-list').innerHTML = list.map((item, i) => `
+        <div class="flex justify-between items-center text-[11px] ${item.n === player.nickname ? 'text-cyan-400 font-black' : 'text-white/40'}">
+            <span class="truncate pr-4">${i+1}. ${item.n}</span>
+            <span class="font-mono text-[10px] bg-white/5 px-2 py-0.5 rounded border border-white/5">${Math.floor(item.s * 10)}</span>
+        </div>`).join('');
+}
+
+// --- Render Core ---
+
+function draw() {
+    ctx.clearRect(0,0, width, height);
+    const ox = width/2 - camera.x * camera.zoom;
+    const oy = height/2 - camera.y * camera.zoom;
+
+    // Biome-Based Background Color (Part 12)
+    const worldNormX = camera.x / WORLD_SIZE;
+    const bgHue = 180 + worldNormX * 60;
+    ctx.fillStyle = `hsla(${bgHue}, 50%, 5%, 1)`;
+    ctx.fillRect(0, 0, width, height);
+
+    // Grid
+    ctx.strokeStyle = 'rgba(0, 255, 230, 0.04)';
+    ctx.lineWidth = 1;
+    const gSize = GRID_SPACING * camera.zoom;
+    for(let x=ox%gSize; x<width; x+=gSize) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,height); ctx.stroke(); }
+    for(let y=oy%gSize; y<height; y+=gSize) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(width,y); ctx.stroke(); }
+
+    // Particles
+    deathParticles.forEach(p => {
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x * camera.zoom + ox, p.y * camera.zoom + oy, 4 * camera.zoom, 0, 6.28); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    // Food
+    foods.forEach(f => {
+        const sx = f.x * camera.zoom + ox, sy = f.y * camera.zoom + oy;
+        if (sx < -50 || sx > width+50 || sy < -50 || sy > height+50) return;
+        const pulsate = Math.sin(f.pulse) * 2;
+        ctx.fillStyle = f.color;
+        ctx.beginPath(); ctx.arc(sx, sy, (f.size + pulsate) * camera.zoom, 0, 6.28); ctx.fill();
+    });
+
+    // Snakes
+    enemies.sort((a,b) => a.score - b.score).forEach(e => drawSnake(e, ox, oy));
+    if (isPlaying) drawSnake(player, ox, oy);
+    if (isPlaying) drawMinimap();
+}
+
+function drawSnake(s, ox, oy) {
+    const hX = s.x * camera.zoom + ox, hY = s.y * camera.zoom + oy;
+    if (hX < -1500 || hX > width+1500 || hY < -1500 || hY > height+1500) return;
+    const r = s.radius * camera.zoom;
+    
+    // Part 12: High-Velocity Blur (Tail Trail)
+    if (s.isBoosting) {
+        ctx.shadowBlur = 40 * camera.zoom;
+        ctx.shadowColor = s.color;
+    }
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = r * 2.2;
+    ctx.strokeStyle = s.color;
+    ctx.beginPath();
+    ctx.moveTo(hX, hY);
+    const step = 4;
+    for(let i=step; i<s.segments.length; i+=step) {
+        ctx.lineTo(s.segments[i].x * camera.zoom + ox, s.segments[i].y * camera.zoom + oy);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Interior Detail
+    ctx.lineWidth = r * 1.6;
+    ctx.strokeStyle = s.skinColor;
+    ctx.setLineDash([20 * camera.zoom, 25 * camera.zoom]);
+    ctx.beginPath();
+    ctx.moveTo(hX, hY);
+    for(let i=step; i<s.segments.length; i+=step) {
+        ctx.lineTo(s.segments[i].x * camera.zoom + ox, s.segments[i].y * camera.zoom + oy);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Part 12: Head Glow Pulse
+    const headPulse = 1 + Math.sin(performance.now() * 0.01) * 0.1;
+    ctx.fillStyle = s.color;
+    ctx.globalAlpha = 0.3;
+    ctx.beginPath(); ctx.arc(hX, hY, r * 1.8 * headPulse, 0, 6.28); ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Eyes
+    ctx.fillStyle = 'white';
+    const eOff = r * 0.6;
+    const eSize = r * 0.45;
+    ctx.beginPath();
+    ctx.arc(hX + Math.cos(s.angle-0.75)*eOff, hY + Math.sin(s.angle-0.75)*eOff, eSize, 0, 6.28);
+    ctx.arc(hX + Math.cos(s.angle+0.75)*eOff, hY + Math.sin(s.angle+0.75)*eOff, eSize, 0, 6.28);
+    ctx.fill();
+    ctx.fillStyle = 'black';
+    ctx.beginPath();
+    ctx.arc(hX + Math.cos(s.angle-0.75)*eOff + Math.cos(s.angle)*eSize*0.5, hY + Math.sin(s.angle-0.75)*eOff + Math.sin(s.angle)*eSize*0.5, eSize*0.4, 0, 6.28);
+    ctx.arc(hX + Math.cos(s.angle+0.75)*eOff + Math.cos(s.angle)*eSize*0.5, hY + Math.sin(s.angle+0.75)*eOff + Math.sin(s.angle)*eSize*0.5, eSize*0.4, 0, 6.28);
+    ctx.fill();
+
+    // HUD Label
+    ctx.fillStyle = 'white';
+    ctx.font = `black ${13 * camera.zoom}px Inter`;
+    ctx.textAlign = 'center';
+    const tag = s.tierName ? ` [${s.tierName}]` : "";
+    ctx.fillText(s.nickname + tag, hX, hY - r * 3.5);
+}
+
+function drawMinimap() {
+    mctx.fillStyle = 'rgba(0,0,0,0.85)';
+    mctx.fillRect(0,0,180,180);
+    const sc = 180/WORLD_SIZE;
+    enemies.forEach(e => {
+        mctx.fillStyle = e.tierName === "GODLIKE" ? "#ff00ff" : "rgba(255,255,255,0.15)";
+        mctx.fillRect(e.x*sc, e.y*sc, 2, 2);
+    });
+    mctx.fillStyle = '#00ffee';
+    mctx.beginPath(); mctx.arc(player.x*sc, player.y*sc, 4, 0, 6.28); mctx.fill();
+}
+
+// --- Utils ---
+
+function toggleAutoPilot() {
+    const now = Date.now();
+    if (stats.autoCooldownEnd > now && !isAutoPilot) {
+        showHUDMessage(`LINK COOLING: ${formatTime(stats.autoCooldownEnd - now)}`);
+        return;
+    }
+    if (stats.autoRemaining <= 0 && !isAutoPilot) return;
+    isAutoPilot = !isAutoPilot;
+    updateAutoUI();
+}
+
+function updateAutoUI() {
+    const label = document.getElementById('auto-label'), dot = document.getElementById('auto-status-dot'), timer = document.getElementById('auto-timer');
+    label.innerText = isAutoPilot ? "SYNCED" : "OFFLINE";
+    dot.className = isAutoPilot ? "w-4 h-4 rounded-full bg-cyan-400 shadow-[0_0_20px_#22d3ee]" : "w-4 h-4 rounded-full bg-red-600 shadow-[0_0_15px_#dc2626]";
+    
+    if (isAutoPilot) timer.innerText = "LINK: " + formatTime(stats.autoRemaining);
+    else {
+        const now = Date.now();
+        if (stats.autoCooldownEnd > now) timer.innerText = "RESET: " + formatTime(stats.autoCooldownEnd - now);
+        else timer.innerText = "V12 READY";
+    }
+}
+
+function formatTime(ms) {
+    const s = Math.floor(ms / 1000);
+    return `${Math.floor(s/60)}:${(s%60).toString().padStart(2, '0')}`;
+}
+
+function showHUDMessage(txt) {
+    const feed = document.getElementById('kill-feed');
+    const div = document.createElement('div');
+    div.className = 'kill-msg';
+    div.innerText = txt;
+    feed.prepend(div);
+    setTimeout(() => div.remove(), 2500);
+}
+
+function resize() {
+    width = window.innerWidth; height = window.innerHeight;
+    canvas.width = width * window.devicePixelRatio; canvas.height = height * window.devicePixelRatio;
+    canvas.style.width = width + 'px'; canvas.style.height = height + 'px';
+    ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    minimapCanvas.width = 180; minimapCanvas.height = 180;
+}
+
+function updateMenuStats() {
+    document.getElementById('saved-skill').innerText = Math.floor(stats.skill);
+    document.getElementById('saved-record').innerText = Math.floor(stats.record);
+    localStorage.setItem('slither_auto_remaining_v12', stats.autoRemaining);
+    localStorage.setItem('slither_auto_cooldown_end_v12', stats.autoCooldownEnd);
+}
+
+function gameLoop(time) {
+    const dt = time - lastTime;
+    lastTime = time;
+    update(dt);
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+window.onload = init;
+</script>
+</body>
+</html>
